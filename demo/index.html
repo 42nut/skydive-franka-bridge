@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Skydive × Franka · 仿真工作台</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><div class="wrap bar">
+  <div class="brand"><svg width="32" height="32" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+    <path d="M3 9 16 2 29 9 16 16ZM3 16l13 7 13-7M3 23l13 7 13-7" stroke="#61ead0" stroke-width="2.6" stroke-linejoin="round"/>
+  </svg>Skydive <span>×</span> Franka</div>
+  <div class="status"><span class="pill">仅仿真</span><span id="source">离线轨迹</span><i></i>未连接硬件</div>
+</div></header>
+<main class="wrap">
+  <section class="intro">
+    <div><div class="eyebrow">FR3 &nbsp; / &nbsp; KINEMATICS LAB</div>
+      <h1>移动到蓝色瓶子上方</h1>
+      <p>选中瓶身，预演路径，再回放机械臂运动。目标高度为基座上方 275 mm。</p>
+    </div>
+    <div class="actions">
+      <button id="change">换个场景</button>
+      <button id="auto"><span aria-hidden="true">▶</span> 脚本演示</button>
+    </div>
+  </section>
+  <div class="grid">
+    <section class="panel viewport">
+      <div class="row strip">
+        <h2><span class="dot"></span> 合成视图 <small id="sceneNumber"></small></h2>
+        <div class="switch"><button id="oblique" aria-pressed="true">斜视</button><button id="top" aria-pressed="false">俯视</button></div>
+      </div>
+      <div class="stage">
+        <svg id="scene" viewBox="0 0 940 660" aria-label="仿真台面，点击瓶子选择目标" xmlns="http://www.w3.org/2000/svg"></svg>
+      </div>
+      <div class="legend row"><span><b class="cross">⌖</b> 工具中心点 TCP</span><span><b>┄</b> 预演路径</span>
+      <span id="clock">00.00 / 00.00 s</span></div>
+    </section>
+    <div class="side">
+      <section class="panel control">
+        <div class="row"><h2>动作控制</h2><span class="pill" id="phase">待选择</span></div>
+        <div id="notice" role="status" aria-live="polite"></div>
+        <div id="objects" aria-label="候选目标"></div>
+        <div class="metrics" id="goal"></div>
+        <div class="buttons"><button id="preview" class="primary">预演轨迹</button><button id="go" class="primary">模拟执行</button></div>
+        <div class="buttons"><button id="cancel">取消计划</button><button id="reset">重置仿真</button></div>
+      </section>
+      <section class="panel telemetry">
+        <div class="row"><h2>机械臂状态</h2><small>FR3 · 7 DOF</small></div>
+        <div class="row minor"><span>当前 TCP</span><span>基座坐标 · mm</span></div>
+        <div id="tcp"></div>
+        <div id="joints"></div>
+      </section>
+    </div>
+  </div>
+  <section class="panel console">
+    <div class="row"><h2>操作记录</h2><button id="save">导出 JSON ↓</button></div>
+    <ol id="log" aria-live="polite"></ol>
+  </section>
+  <footer>仅验证交互与运动学 · 合成工具模型 · 未模拟接触、抓取及现场障碍物</footer>
+</main>
+<script src="paths.js"></script>
+<script src="scene.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,4 @@
+__pycache__/
+.pytest_cache/
+*.pyc
+/skydive-fr3-demo.html
