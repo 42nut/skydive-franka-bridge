@@ -34,3 +34,9 @@ python3 planner.py ../wuji-bottle-agent
 ```
 
 **阻塞与后续**　沙箱拒绝创建套接字，Chrome 初始化也受限。两次自动审批均因审批模型不可用返回 403。未实际监听端口、启动浏览器、建立 SSH 或调用 Skydive。下一轮在 Mac 上按 README 分别验证离线与 HTTP 模式，记录是否能直接点击目标、延迟、误选和人工介入。再用相同任务对照原生 SkyRUA，比较接口差异。保留此 Demo 作为低依赖对照。
+
+## 2026-12-29 · Windows 先测，Mac 复测
+
+[打包脚本](../package_demo.py) 为两个系统生成同一份内嵌样式、脚本和轨迹的 HTML，分别附上中文使用说明。Windows 文本采用 UTF-8 BOM 和 CRLF，网页补充微软雅黑字体及低高度屏幕布局。解压后直接打开，无需安装或启动服务。先用脚本演示检查动画，再刷新页面让 Skydive 自行点选。两台电脑分别记录场景 01、02 的预演目标和结果，关闭页面前导出 JSON。
+
+打包后用 `unzip -t` 检查两个 ZIP，解压到含空格和中文的目录，逐字节确认页面一致。设定 `DEMO_HTML` 指向各包的 Start.html，分别执行 `node tests/demo.test.js`，每包四项测试通过，覆盖六个场景。Python 五项测试通过，含重新计算轨迹和检查包内容。测试环境为 Linux，页面逻辑使用模拟 DOM，尚未在 Windows 和 macOS 的真实浏览器或 Skydive 客户端上验收。

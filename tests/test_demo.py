@@ -3,9 +3,12 @@ import json
 import math
 import os
 import unittest
+from tempfile import TemporaryDirectory
+from zipfile import ZipFile
 from pathlib import Path
 from types import SimpleNamespace
 
+import package_demo
 import serve
 
 
@@ -41,6 +44,21 @@ class DemoTests(unittest.TestCase):
         self.assertNotIn(b'data-planner="http"', offline)
         self.assertNotIn(b'<script src=', offline)
         self.assertNotIn(b'<link rel=', offline)
+
+    def test_portable_packages(self):
+        with TemporaryDirectory() as temp:
+            output = Path(temp)
+            package_demo.build(output)
+            for system in ("Windows", "Mac"):
+                with ZipFile(output / f"Skydive-FR3-{system}.zip") as archive:
+                    self.assertIsNone(archive.testzip())
+                    self.assertEqual(archive.namelist(), ["Start.html", "README.txt"])
+                    self.assertEqual(archive.read("Start.html"), serve.bundle())
+                    guide = archive.read("README.txt").decode("utf-8-sig")
+                    self.assertIn(system, guide)
+                    self.assertIn("Start.html", guide)
+                    if system == "Windows":
+                        self.assertIn("\r\n", guide)
 
     def test_no_extra_routes(self):
         for path in ["/api/preview/-1", "/api/preview/6", "/api/goto", "/../README.md", "/.git/config"]:

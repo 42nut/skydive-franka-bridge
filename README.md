@@ -4,11 +4,18 @@
 
 ## 先看 Demo
 
+| 离线体验包 | 打开方法 |
+|---|---|
+| [Windows 免安装版](releases/Skydive-FR3-Windows.zip) | 右键 ZIP 选择「全部解压」，双击 `Start.html`，推荐新版 Edge 或 Chrome |
+| [Mac 免安装版](releases/Skydive-FR3-Mac.zip) | 双击 ZIP 解压，用新版 Safari 或 Chrome 打开 `Start.html` |
+
+两个包的网页和轨迹相同，附带中文 `README.txt`。可以先在 Windows 上验证第一场景，目标应为 `575 / 20 / 275 mm`，随后在 Mac 上重复。页面可离线使用。Skydive 操作需要另有可用的客户端和账号。
+
 浏览器打开 [demo/index.html](demo/index.html)，点击「脚本演示」看完整回放。手动测试时，点蓝瓶 → 预演轨迹 → 模拟执行 → 换个场景。操作记录可导出 JSON。下图从同一套 SVG 和轨迹采样点生成。
 
 ![模拟 FR3 在蓝色瓶子上方悬停](docs/preview.gif)
 
-**复制到 Mac** 时，可以复制整个 `demo/` 目录，或在仓库根目录运行以下命令生成单个 HTML 文件。双击生成的文件即可离线使用，无需安装 SDK 或登录模型。
+修改页面后，运行 `python3 package_demo.py` 可重新生成两个 ZIP。也可以复制整个 `demo/` 目录，或在仓库根目录运行以下命令生成单个 HTML 文件。双击生成的文件即可离线使用，无需安装 SDK 或登录模型。
 
 ```bash
 python3 serve.py --export skydive-fr3-demo.html

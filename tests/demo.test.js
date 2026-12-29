@@ -5,11 +5,13 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const {join} = require('node:path');
 const source = file => fs.readFileSync(join(__dirname,'../demo',file),'utf8');
+const packaged = process.env.DEMO_HTML && fs.readFileSync(process.env.DEMO_HTML,'utf8');
+const html = packaged || source('index.html');
 
 function setup(http=false) {
   const element = ()=>({dataset:{},children:[],append(){},prepend(item){this.children.unshift(item)},
     setAttribute(name,value){this[name]=value},click(){if(!this.disabled) return this.onclick()}});
-  const ui = Object.fromEntries([...source('index.html').matchAll(/ id="(\w+)"/g)].map(m=>[m[1],element()]));
+  const ui = Object.fromEntries([...html.matchAll(/ id="(\w+)"/g)].map(m=>[m[1],element()]));
   let time=0, id=0;
   const tasks = new Map();
   const setTimeout=(callback,delay)=>{tasks.set(++id,{callback,at:time+delay});return id};
@@ -30,7 +32,9 @@ function setup(http=false) {
     requestAnimationFrame:cb=>setTimeout(cb,20),cancelAnimationFrame:key=>tasks.delete(key),AbortController,
   });
   const evaluate = code => vm.runInContext(code,context);
-  for(const file of ['paths.js','scene.js','app.js']) evaluate(source(file));
+  const scripts = packaged ? Array.from(html.matchAll(/<script>([\s\S]*?)<\/script>/g),m=>m[1]) :
+    ['paths.js','scene.js','app.js'].map(source);
+  for(const script of scripts) evaluate(script);
   const select=slot=>ui.scene.onclick({target:{closest:()=>slot==null?null:{dataset:{slot:String(slot)}}}});
   return {evaluate,ui,select,advance,context};
 }
