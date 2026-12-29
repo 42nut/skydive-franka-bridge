@@ -1,0 +1,399 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Franka × Wuji · 双臂台</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;max-width:1800px;padding:0 2vw 16px;background:#0c1117;color:#eef4fa;font:15px system-ui}
+header,footer,nav,.line{display:flex;align-items:center;gap:10px}
+header{height:68px} header strong{font-size:20px;letter-spacing:.3px;margin-right:auto}
+#net,small,output,kbd{color:#acbdca;font:13px system-ui}
+#mode{color:#ffc779}
+button,select{font:inherit;color:inherit;background:#202c39;border:1px solid #334252;border-radius:8px;padding:10px;cursor:pointer}
+button:hover,select:hover{background:#314354}
+button:focus-visible,select:focus-visible{outline:3px solid white}
+button:disabled{opacity:.45;cursor:default}
+#stop{background:#a63241;border-color:#ca4757;font-weight:600}
+main{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(438px,1fr);gap:16px;min-height:560px;height:calc(100dvh - 140px)}
+#views,aside,.arms,article,.pair{display:grid;gap:10px;min-width:0}
+#views{grid-template: minmax(0,2fr) minmax(0,1fr) / repeat(2,minmax(0,1fr))}
+figure{margin:0;position:relative;background:#080c11;border:1px solid #2a3642;overflow:hidden;border-radius:12px}
+figure:first-child{grid-column:1/-1}
+figcaption,#view{position:absolute;z-index:2;top:10px;background:#101925df;border-radius:6px;padding:6px 10px;font-size:13px}
+figcaption{left:10px}#view{right:10px}
+img,#board,.hint{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+img{visibility:hidden}
+.hint{display:grid;place-content:center;color:#8094a9;font-size:14px;text-align:center}
+.hint:before{content:"";margin:0 auto 12px;width:30px;height:22px;border:1px dashed #536579;border-radius:5px}
+[hidden]{display:none!important}
+#board{background:linear-gradient(#223342 1px,transparent 1px),linear-gradient(90deg,#223342 1px,transparent 1px),#101a24;background-size:5% 10%}
+#board span{position:absolute;transform:translate(-50%,-50%);border:2px solid;padding:9px;border-radius:50%;background:#152332}
+#left,[data-arm=left]{--accent:#61e8c6}
+#right,[data-arm=right]{--accent:#8ebeff}
+#board span{color:var(--accent)}
+aside{grid-template-rows:auto 1fr auto;background:#131c26;border:1px solid #293748;padding:14px;border-radius:12px}
+nav{justify-content:space-between}nav button{flex:1;padding:8px}
+[aria-pressed=true]{background:var(--accent,#d3e6f4);color:#102232;border-color:transparent;font-weight:650}
+.arms,.pair{grid-template-columns:repeat(2,minmax(0,1fr))}
+article{grid-template-rows:auto auto 3fr auto auto 2fr;gap:12px}
+[data-side]{font-size:17px}
+output{white-space:pre-line;line-height:1.7;font-variant-numeric:tabular-nums}
+select{width:100%;min-width:0;padding:8px 4px;font-size:14px}
+.pair{gap:7px}.pair button{padding:clamp(8px,1.3vh,16px) 1px;font-size:14px}
+.hands{border-top:1px solid #31404f;padding-top:10px}
+footer{min-height:56px;justify-content:space-between}
+#receipt{margin-right:auto}
+@media(max-width:920px){main{grid-template-columns:1fr;height:auto}#views{height:70vh}header,footer{height:auto;flex-wrap:wrap;padding:10px 0}article{gap:8px}aside{padding:8px}.pair button{font-size:13px}}
+#history{display:grid;grid-template-columns:minmax(0,1fr) minmax(350px,28%);gap:16px}
+.card{border:1px solid #31404f;border-radius:16px;background:#121c26;padding:18px;min-width:0}
+.titlebar,.steps{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
+#movie{width:100%;display:block;border-radius:6px;background:#080e13;aspect-ratio:1280/360;margin-bottom:14px}
+.cameraLabels{display:grid;grid-template-columns:1fr 1fr;margin:18px 0 7px;color:#a8bed0;font-size:13px}
+#clipName{font-size:20px}#scrub{flex:1;min-width:60px;accent-color:#61e8c6}
+#marks{display:flex;gap:6px;flex-wrap:wrap;margin:14px 0 23px}
+#marks button{flex:auto;padding:8px 4px;font-size:14px}
+#frame,#actual,#position{font-variant-numeric:tabular-nums;color:#a8e6dc}
+#track{height:7px;background:#28384c;border-radius:5px;margin:14px 0}
+#fill{height:100%;background:#61e8c6;border-radius:5px}
+.steps select{width:auto}.steps button{flex:auto}#request{display:block;margin-top:10px}
+.info{display:flex;flex-direction:column;gap:14px}
+#reviewStatus,.boundary{border-radius:9px;background:#1c2b39;line-height:1.75;padding:10px 12px;font-size:14px}
+#reviewStatus{color:#61e8c6}#reviewStatus.warn{color:#ffcb86;background:#352a21}
+table{width:100%;font:14px/2.4 monospace;text-align:right;border-collapse:collapse}
+td,th{border-bottom:1px solid #2c3846;padding:0 3px}th{color:#a6bacd;font-weight:400}th:first-child{text-align:left}
+.boundary{margin-top:auto;color:#bfd0e1}#position{font-size:14px}
+@media(max-width:960px){#history{grid-template-columns:1fr}header{height:auto;padding:12px 0;flex-wrap:wrap}.card{padding:12px}table{font-size:13px}}
+</style>
+<header><strong>Franka × Wuji</strong><span id="mode">仅模拟 · 未连接电机</span><button id="historyTab" disabled>示教回看</button><span id="net">连接中</span><button id="stop">停止模拟　Esc</button></header>
+<section id="history" hidden aria-label="真实示教回看">
+  <div class="player card">
+    <div class="titlebar"><strong id="clipName"></strong><small id="source"></small></div>
+    <div class="cameraLabels"><span>顶视</span><span id="wristLabel">腕部</span></div>
+    <video id="movie" muted playsinline preload="auto" aria-label="同一帧的顶视与腕部实录"></video>
+    <div class="titlebar">
+      <button id="play">播放实录</button>
+      <input id="scrub" type="range" aria-label="原始帧" step="1">
+      <span id="frame"></span>
+    </div>
+    <div id="marks"></div>
+    <div class="titlebar"><strong id="stage"></strong><span id="actual"></span></div>
+    <div id="track"><div id="fill"></div></div>
+    <div class="steps">
+      <button id="close10">闭合 +10%</button><button id="release10">释放 +10%</button>
+      <select id="phase" aria-label="查询阶段"><option value="close">闭合</option><option value="release">释放</option></select>
+      <select id="percent" aria-label="查询进度"><option>0</option><option>25</option><option>50</option><option>75</option><option>100</option></select>
+      <button id="seek">查询原帧</button>
+    </div>
+    <small id="request">尚未查询</small>
+  </div>
+  <div class="card info">
+    <div class="titlebar"><strong>抓取示教</strong><small>原始记录 · 30 Hz</small></div>
+    <div class="pair"><button data-history="left">左手</button><button data-history="right">右手</button></div>
+    <select id="recording" aria-label="历史示教"></select>
+    <div id="reviewStatus"></div>
+    <div class="titlebar"><strong>手部实测角</strong><small>rad</small></div>
+    <table><thead><tr><th>手指</th><th>J1</th><th>J2</th><th>J3</th><th>J4</th></tr></thead><tbody id="joints"></tbody></table>
+    <div id="position"></div>
+    <small id="frameStatus"></small>
+    <div class="boundary">设备反馈　未连接<br>任务结果　未判定<br>进度只表示原始轨迹位置，不代表抓力。</div>
+  </div>
+</section>
+<main id="simulation">
+<section id="views" aria-label="相机只读预览">
+  <figure>
+    <figcaption id="topLabel">顶视</figcaption>
+    <div class="hint" id="empty0">等待画面</div>
+    <img id="cam0" alt="顶视相机">
+    <div id="board" hidden><span id="left">左</span><span id="right">右</span></div>
+    <button id="view">模拟位置</button>
+  </figure>
+  <figure>
+    <figcaption>左腕</figcaption>
+    <div class="hint" id="empty1">等待画面</div>
+    <img id="cam1" alt="左腕相机">
+  </figure>
+  <figure>
+    <figcaption>右腕</figcaption>
+    <div class="hint" id="empty2">等待画面</div>
+    <img id="cam2" alt="右腕相机">
+  </figure>
+</section>
+<aside>
+  <nav>步长 <button data-step="1">1 mm</button><button data-step="5">5 mm</button><button data-step="10">10 mm</button></nav>
+  <div class="arms">
+    <article data-arm="left" aria-label="左臂">
+      <button data-side="left">左臂　1</button>
+      <output id="L">XYZ — mm<br>等待状态</output>
+      <div class="pair" id="leftmoves"></div>
+      <select id="leftpreset" aria-label="预选示教"><option value="">未载入示教</option></select>
+      <button class="review" id="leftreview" disabled>回看实录</button>
+      <div class="pair hands" id="lefthands"></div>
+    </article>
+    <article data-arm="right" aria-label="右臂">
+      <button data-side="right">右臂　2</button>
+      <output id="R">XYZ — mm<br>等待状态</output>
+      <div class="pair" id="rightmoves"></div>
+      <select id="rightpreset" aria-label="预选示教"><option value="">未载入示教</option></select>
+      <button class="review" id="rightreview" disabled>回看实录</button>
+      <div class="pair hands" id="righthands"></div>
+    </article>
+  </div>
+  <small id="tip">模板仅预选，不执行轨迹</small>
+</aside>
+</main>
+<footer><span role="status" id="receipt">等待模拟状态</span><small>仅离线 · 无硬件急停功能</small><button id="reset">重置模拟</button></footer>
+<script>
+const $=id=>document.getElementById(id)
+const keys={w:'Y+ 前',s:'Y− 后',a:'X− 左',d:'X+ 右',q:'Z+ 上',e:'Z− 下',o:'张开',p:'预抓',g:'握持',r:'释放'}
+let side='left',step=5,seq=0,pending=0,locked=true,ready=false
+const socket=new WebSocket('ws://'+location.host+'/control')
+function paint(){
+  $('tip').textContent='键盘控制'+(side==='left'?'左':'右')+'臂 · 模板仅预选，不执行轨迹'
+  document.querySelectorAll('[data-side]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.side===side))
+  document.querySelectorAll('[data-step]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.step===step))
+  document.querySelectorAll('[data-key]').forEach(b=>b.disabled=!ready||locked||!!pending)
+  $('reset').disabled=!ready||!!pending
+  $('stop').disabled=!ready||locked
+  $('stop').textContent=active?'停止回看　Esc':'停止模拟　Esc'
+  setArchiveControls()
+}
+function send(key){
+  if(active&&key!=='stop'&&key!=='reset')return
+  if(!ready||socket.readyState!==1||((pending||locked)&&key!=='stop'&&key!=='reset'))return
+  if(key==='reset'&&pending)return
+  pending=++seq
+  socket.send(JSON.stringify({id:seq,key,side,step}))
+  paint()
+  const id=seq
+  setTimeout(()=>{if(pending===id)disconnect()},2000)
+}
+function disconnect(){
+  ready=false;pending=0;socket.close();paint()
+  $('net').textContent='已断开 · 刷新重连'
+  $('receipt').textContent='状态未知，未自动重发'
+}
+socket.onclose=disconnect
+socket.onerror=disconnect
+socket.onmessage=e=>{
+  const m=JSON.parse(e.data)
+  if(m.id!==pending||socket.readyState!==1||(ready&&!pending))return
+  ready=true;pending=0;locked=m.locked
+  $('net').textContent=locked?'模拟已停止':'模拟在线'
+  $('receipt').textContent=m.message
+  if(active&&!locked&&m.id>0)choose(selectedSide,clip.id)
+  for(const [name,id,x] of [['left','L',25],['right','R',75]]){
+    const {xyz,hand}=m[name]
+    $(name).style.left=(x+xyz[0]/5)+'%'
+    $(name).style.top=(50-xyz[1]/3)+'%'
+    $(id).textContent='XYZ  '+xyz.join(' / ')+' mm\n'+hand
+  }
+  paint()
+}
+for(const arm of ['left','right']) for(const [key,label] of Object.entries(keys)){
+  const b=document.createElement('button')
+  b.dataset.key=key;b.textContent=key.toUpperCase()+'  '+label
+  b.setAttribute('aria-label',(arm==='left'?'左臂 ':'右臂 ')+label)
+  b.onclick=()=>{side=arm;send(key)}
+  $(arm+('opgr'.includes(key)?'hands':'moves')).append(b)
+}
+document.querySelectorAll('[data-side]').forEach(b=>b.onclick=()=>{side=b.dataset.side;paint()})
+document.querySelectorAll('[data-step]').forEach(b=>b.onclick=()=>{step=+b.dataset.step;paint()})
+$('stop').onclick=()=>send('stop')
+$('reset').onclick=()=>{for(const arm of ['left','right'])$(arm+'preset').value='';send('reset')}
+document.addEventListener('keydown',e=>{
+  if(e.altKey||e.ctrlKey||e.metaKey||e.isComposing)return
+  const k=e.key.toLowerCase()
+  if(e.target?.tagName==='SELECT'&&k!=='escape')return
+  if(e.repeat){if([' ','Enter'].includes(e.key))e.preventDefault();return}
+  if(k==='escape')send('stop')
+  else if(active)return
+  else if(k==='1'||k==='2'){side=k==='1'?'left':'right';paint()}
+  else if(Object.hasOwn(keys,k))send(k)
+})
+$('view').onclick=()=>{
+  $('board').hidden=!$('board').hidden
+  $('topLabel').textContent=$('board').hidden?'顶视':'模拟 XY 偏移'
+  $('view').textContent=$('board').hidden?'模拟位置':'返回顶视'
+}
+function preview(index,path){
+  const img=$('cam'+index),hint=$('empty'+index)
+  let busy=false,last=0,retryAt=0
+  function unavailable(message){
+    img.style.visibility='hidden'
+    hint.textContent=message
+    hint.hidden=false
+  }
+  img.onload=()=>{
+    busy=false
+    last=Date.now()
+    img.style.visibility='visible'
+    hint.hidden=true
+  }
+  img.onerror=()=>{
+    busy=false
+    last=0
+    retryAt=Date.now()+1500
+    unavailable('未接入或画面过期')
+  }
+  setInterval(()=>{
+    if(last && Date.now()-last>1200)unavailable('画面过期')
+    if(active||busy||document.hidden||Date.now()<retryAt)return
+    busy=true
+    img.src=path+'?t='+Date.now()
+  },100)
+}
+['/frame','/frame/left','/frame/right'].forEach((path,i)=>preview(i,path))
+const categories={water_bottle_side:'矿泉水 · 侧上方',thin_bottle_top:'细高瓶 · 正上方',thin_bottle_diagonal:'细高瓶 · 斜上方',unknown:'细高瓶 · 方向待核'}
+const stages={start:'接近',pregrasp:'预抓',closed:'闭合结束',grasp:'握持',release_start:'松手开始',release:'释放',end:'撤手'}
+let archive=[], clip=null, active=false, movie=$('movie'), selectedSide='right'
+let lastRequest=null, openReview=location.hash==='#review'
+function freeze(){
+  movie.pause?.()
+  $('play').textContent='播放实录'
+}
+function setArchiveControls(){
+  const disabled=locked||!ready||!!pending
+  document.querySelectorAll('#history button,#history select,#scrub,.review').forEach(b=>b.disabled=disabled||(b.className==='review'&&!archive.length))
+  $('historyTab').disabled=disabled||!archive.length
+  if(disabled)freeze()
+  if(!disabled&&archive.length&&openReview){
+    openReview=false
+    switchView(true,'right','right_01')
+  }
+}
+function selectFrame(frame){
+  if(!clip||locked||!ready||pending)return
+  freeze()
+  const index=frame-clip.rows.landmarks.start
+  movie.currentTime=(index+0.1)/30
+  displayFrame(index)
+}
+function displayFrame(index){
+  if(!clip)return
+  const r=clip.rows
+  index=Math.max(0,Math.min(clip.frames-1,index))
+  const f=r.landmarks.start+index
+  $('scrub').value=f
+  $('frame').textContent='帧 '+f
+  const stage=Object.keys(stages).filter(k=>r.landmarks[k]<=f).at(-1)
+  $('stage').textContent=stage==='pregrasp'&&f>r.landmarks.pregrasp?'闭合中':
+    stage==='release_start'&&f>r.landmarks.release_start?'释放中':stages[stage]
+  const phase=['close','release'].find(k=>index>=r[k].offset && index<r[k].offset+r[k].progress.length)
+  const actual=phase?r[phase].progress[index-r[phase].offset]:null
+  $('actual').textContent=phase?(phase==='close'?'闭合 ':'释放 ')+(actual*100).toFixed(1)+'%':'区间外'
+  $('fill').style.width=(actual??0)*100+'%'
+  $('position').textContent='法兰 XYZ · '+r.xyz_mm[index].join(' / ')+' mm'
+  $('frameStatus').textContent=[r.limit[index]?'实测越界':'实测限位内',r.collision[index]?'模型网格相交':'本帧未检出网格相交'].join(' · ')
+  const cells=$('joints').querySelectorAll('td')
+  r.q[index].forEach((q,i)=>cells[i].textContent=q.toFixed(3))
+}
+function query(phase,percent){
+  if(!clip||locked||!ready||pending)return
+  lastRequest={phase,percent}
+  $('phase').value=phase
+  $('percent').value=String(percent)
+  $('request').textContent='请求 '+(phase==='close'?'闭合':'释放')+' '+percent+'% · 显示距离最近的实录帧'
+  selectFrame(clip.rows.landmarks.start+clip.rows[phase].index[percent])
+}
+function nextStep(phase){
+  const percent=lastRequest?.phase===phase?lastRequest.percent:0
+  query(phase,Math.min(100,percent+10))
+}
+function clearRequest(){
+  lastRequest=null
+  $('request').textContent='未请求进度 · 点击 +10% 从该阶段起点开始'
+}
+function choose(arm,id){
+  if(locked||!ready||pending)return
+  const choices=archive.filter(x=>x.side===arm)
+  if(!choices.length)return
+  freeze()
+  clearRequest()
+  selectedSide=arm
+  clip=choices.find(x=>x.id===id)||choices[0]
+  const label=x=>categories[x.category]+' · '+x.id
+  $('recording').replaceChildren(...choices.map(x=>new Option(label(x),x.id)))
+  $('recording').value=clip.id
+  document.querySelectorAll('[data-history]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.history===arm))
+  $('clipName').textContent=(arm==='left'?'左手':'右手')+' · '+label(clip)
+  $('source').textContent='第 '+clip.dataset+' 组 / EP '+clip.episode+' / '+clip.frames+' 帧'
+  $('wristLabel').textContent=arm==='left'?'左腕':'右腕'
+  $('scrub').min=clip.rows.landmarks.start
+  $('scrub').max=clip.rows.landmarks.end
+  const warnings=clip.review_reasons.map(k=>({state:'实测越界',action:'指令越界',collision:'网格相交',direction:'方向待核'})[k])
+  $('reviewStatus').className=warnings.length?'warn':''
+  $('reviewStatus').textContent=(warnings.length?'仅回看 · '+warnings.join('、'):'离线限位及网格检查通过')+' · 禁止下发'
+  $('play').disabled=true
+  movie.onloadeddata=()=>{$('play').disabled=locked||!ready||!!pending}
+  movie.src='/archive/'+arm+'/'+clip.id
+  displayFrame(0)
+}
+function switchView(history,arm,id){
+  if(history&&(!ready||locked||pending||!archive.length))return
+  freeze()
+  active=history
+  $('stop').textContent=history?'停止回看　Esc':'停止模拟　Esc'
+  $('history').hidden=!history
+  $('simulation').hidden=history
+  $('historyTab').textContent=history?'双臂模拟':'示教回看'
+  $('mode').textContent=history?'历史回看 · 无控制输出':'仅模拟 · 未连接电机'
+  $('receipt').textContent=history?'回看只读 · 未发送动作':'双臂模拟 · 未连接设备'
+  if(history)choose(arm,id)
+}
+function initArchive(){
+  const percentages=[0,10,20,25,30,40,50,60,70,75,80,90,100]
+  $('percent').replaceChildren(...percentages.map(n=>new Option(n+'%',String(n))))
+  $('joints').innerHTML=['拇指','食指','中指','无名指','小指'].map(label=>'<tr><th>'+label+'</th>'+'<td></td>'.repeat(4)+'</tr>').join('')
+  for(const [key,title] of Object.entries(stages)){
+    const b=document.createElement('button')
+    b.textContent=title
+    b.onclick=()=>{clearRequest();selectFrame(clip.rows.landmarks[key])}
+    $('marks').append(b)
+  }
+  const update=t=>{
+    if(active&&ready&&!locked&&!movie.paused)displayFrame(Math.floor(t*30+1e-4))
+  }
+  if(movie.requestVideoFrameCallback){
+    const tick=(_,info)=>{
+      update(info.mediaTime)
+      movie.requestVideoFrameCallback(tick)
+    }
+    movie.requestVideoFrameCallback(tick)
+  }else movie.ontimeupdate=()=>update(movie.currentTime)
+  movie.onpause=()=>{
+    if(active&&ready&&!movie.seeking&&!movie.ended&&!lastRequest)
+      displayFrame(Math.floor(movie.currentTime*30))
+  }
+  movie.onended=()=>{freeze();if(active&&!locked)displayFrame(clip.frames-1)}
+  movie.onerror=()=>{freeze();$('request').textContent='实录加载失败，请检查视频文件'}
+  $('play').onclick=()=>{
+    if(!movie.paused)return freeze()
+    clearRequest()
+    if(movie.ended)movie.currentTime=0
+    movie.play().catch(()=>freeze())
+    $('play').textContent='暂停回看'
+  }
+  $('scrub').oninput=e=>{clearRequest();selectFrame(+e.target.value)}
+  $('close10').onclick=()=>nextStep('close')
+  $('release10').onclick=()=>nextStep('release')
+  $('seek').onclick=()=>query($('phase').value,+$('percent').value)
+  $('recording').onchange=e=>choose(selectedSide,e.target.value)
+  $('historyTab').onclick=()=>switchView(!active,selectedSide,clip?.id)
+  document.querySelectorAll('[data-history]').forEach(b=>b.onclick=()=>choose(b.dataset.history))
+  fetch('/archive').then(r=>r.json()).then(items=>{
+    archive=items
+    for(const arm of ['left','right']){
+      const choices=items.filter(x=>x.side===arm)
+      const list=$(arm+'preset')
+      list.replaceChildren(new Option('示教 · 仅预选',''),...choices.map(x=>new Option(categories[x.category]+' · '+x.id,x.id)))
+      $(arm+'review').onclick=()=>switchView(true,arm,list.value)
+    }
+    setArchiveControls()
+    if(!items.length)$('tip').textContent='未配置实录目录'
+  }).catch(()=>{$('receipt').textContent='示教目录加载失败'})
+}
+if(typeof window!=='undefined')initArchive()
+paint()
+</script>
+</html>
