@@ -1,9 +1,37 @@
 """Read-only browser adapter for a local, prevalidated recording export."""
+import hashlib
 import json
 import math
 from pathlib import Path
 
 from aiohttp import web
+
+
+def review_intervals(report, side, key, preview, rows):
+    """Bind the additional checks to the original archive and its frame range."""
+    device = report[side]["device"]
+    if hashlib.sha256(preview).hexdigest() != device["clips"][key]["preview_sha256"]:
+        raise ValueError("Review is for a different recording")
+    start, end = (rows["landmarks"][k] for k in ("start", "end"))
+    checks = {"date": device["read_at"][:10]}
+    for source in ("device", "library", "retarget"):
+        checks[source] = {}
+        for field in ("state", "action"):
+            data = report[side][source]["clips"][key][field]
+            last, count = start-1, 0
+            for a, b in data["intervals"]:
+                if not (type(a) is type(b) is int and last < a <= b <= end):
+                    raise ValueError("Invalid review intervals")
+                last = b
+                count += b-a+1
+            if count != data["frames"]:
+                raise ValueError("Review count mismatch")
+            if source == "library" and field == "state":
+                hits = {i for a, b in data["intervals"] for i in range(a, b+1)}
+                if hits != {i for i, hit in enumerate(rows["collision"], start) if hit}:
+                    raise ValueError("Inconsistent mesh flags")
+            checks[source][field] = dict(frames=count, intervals=data["intervals"])
+    return checks
 
 
 def load_archive(root):
@@ -12,6 +40,8 @@ def load_archive(root):
     names = [f"finger{f}_joint{j}" for f in range(1, 6) for j in range(1, 5)]
     if (manifest["schema"], manifest["fps"], manifest["joints"]) != (1, 30, names):
         raise ValueError("Unsupported pose archive")
+    path = root / "review.json"
+    report = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
     items, movies = [], {}
     for entry in manifest["templates"]:
         side, key, n = entry["side"], entry["id"], entry["frames"]
@@ -21,7 +51,8 @@ def load_archive(root):
         movie = (folder / "evidence.mp4").resolve()
         if not movie.is_relative_to(root) or not movie.is_file() or (side, key) in movies:
             raise ValueError("Missing or ambiguous recording")
-        rows = json.loads((folder / "preview.json").read_text())
+        preview = (folder / "preview.json").read_bytes()
+        rows = json.loads(preview)
         marks = rows["landmarks"]
         stages = ["start", "pregrasp", "closed", "grasp", "release_start", "release", "end"]
         if marks["end"]-marks["start"]+1 != n or any(
@@ -42,7 +73,15 @@ def load_archive(root):
                     or p[0] != 0 or p[-1] != 1 or not all(map(math.isfinite, p)) or p != sorted(p)):
                 raise ValueError("Inconsistent progress mapping")
         movies[side, key] = movie
-        items.append(dict(entry, rows=rows, hardware_enabled=False))
+        checks = review_intervals(report, side, key, preview, rows) if report is not None else None
+        items.append(dict(entry, rows=rows, checks=checks, hardware_enabled=False))
+    for item in items:
+        ref = manifest.get("poses", {}).get(item["side"], {}).get("open")
+        if ref and ref["template"] == item["id"]:
+            marks = item["rows"]["landmarks"]
+            if not marks["start"] <= ref["frame"] <= marks["end"]:
+                raise ValueError("Missing open reference frame")
+            item["open_frame"] = ref["frame"]
     return items, movies
 
 

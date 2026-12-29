@@ -57,6 +57,15 @@ footer{min-height:56px;justify-content:space-between}
 #track{height:7px;background:#28384c;border-radius:5px;margin:14px 0}
 #fill{height:100%;background:#61e8c6;border-radius:5px}
 .steps select{width:auto}.steps button{flex:auto}#request{display:block;margin-top:10px}
+#checks{margin-top:15px;border-top:1px solid #31404f;padding-top:10px}
+#checksGrid{display:grid;grid-template-columns:auto 1fr 1fr;gap:5px 10px;align-items:center;margin-top:6px}
+#checksGrid small{text-align:center}
+#checksGrid span{font-size:13px}
+#checksGrid button{font-size:13px;padding:4px;position:relative;overflow:hidden}
+#checksGrid button.hit{color:#ffcb86;border-color:#d99846;background:#352a21}
+#checksGrid button:disabled{opacity:1}
+#checksGrid i{position:absolute;bottom:0;height:3px;background:#d99846}
+#checksGrid b{position:absolute;bottom:0;width:2px;height:7px;background:white}
 .info{display:flex;flex-direction:column;gap:14px}
 #reviewStatus,.boundary{border-radius:9px;background:#1c2b39;line-height:1.75;padding:10px 12px;font-size:14px}
 #reviewStatus{color:#61e8c6}#reviewStatus.warn{color:#ffcb86;background:#352a21}
@@ -76,7 +85,7 @@ td,th{border-bottom:1px solid #2c3846;padding:0 3px}th{color:#a6bacd;font-weight
       <input id="scrub" type="range" aria-label="原始帧" step="1">
       <span id="frame"></span>
     </div>
-    <div id="marks"></div>
+    <div id="marks"><button id="openRef" hidden>张开参考</button></div>
     <div class="titlebar"><strong id="stage"></strong><span id="actual"></span></div>
     <div id="track"><div id="fill"></div></div>
     <div class="steps">
@@ -86,6 +95,10 @@ td,th{border-bottom:1px solid #2c3846;padding:0 3px}th{color:#a6bacd;font-weight
       <button id="seek">查询原帧</button>
     </div>
     <small id="request">尚未查询</small>
+    <section id="checks" hidden aria-label="历史实测与指令复核">
+      <div class="titlebar"><strong>逐帧复核</strong><small>橙线标出异常区间 · 点击跳到下一段</small></div>
+      <div id="checksGrid"></div>
+    </section>
   </div>
   <div class="card info">
     <div class="titlebar"><strong>抓取示教</strong><small>原始记录 · 30 Hz</small></div>
@@ -254,7 +267,7 @@ function freeze(){
 }
 function setArchiveControls(){
   const disabled=locked||!ready||!!pending
-  document.querySelectorAll('#history button,#history select,#scrub,.review').forEach(b=>b.disabled=disabled||(b.className==='review'&&!archive.length))
+  document.querySelectorAll('#history button,#history select,#scrub,.review').forEach(b=>b.disabled=disabled||b.dataset.empty==='true'||(b.className==='review'&&!archive.length))
   $('historyTab').disabled=disabled||!archive.length
   if(disabled)freeze()
   if(!disabled&&archive.length&&openReview){
@@ -269,6 +282,45 @@ function selectFrame(frame){
   movie.currentTime=(index+0.1)/30
   displayFrame(index)
 }
+function buildChecks(){
+  const c=clip.checks, grid=$('checksGrid')
+  $('checks').hidden=!c
+  grid.replaceChildren()
+  if(!c)return
+  for(const label of ['异常帧数','实测手形','历史指令']){
+    const el=document.createElement('small')
+    el.textContent=label
+    grid.append(el)
+  }
+  const start=clip.rows.landmarks.start
+  for(const [source,title] of [['device','设备限位 · '+c.date],['library','库内模型相交'],['retarget','重定向模型相交']]){
+    const label=document.createElement('span')
+    label.textContent=title
+    grid.append(label)
+    for(const field of ['state','action']){
+      const {frames,intervals}=c[source][field]
+      const b=document.createElement('button')
+      b.dataset.empty=String(!frames)
+      b.disabled=!frames
+      b.dataset.check=source+'-'+field
+      b.textContent=frames+' / '+clip.frames
+      b.title=intervals.map(([a,z])=>a+'–'+z).join('、')||'未检出异常'
+      b.onclick=()=>{
+        const next=intervals.find(([a])=>a>+$('scrub').value)||intervals[0]
+        clearRequest()
+        selectFrame(next[0])
+      }
+      for(const [a,z] of intervals){
+        const bar=document.createElement('i')
+        bar.style.left=(a-start)/clip.frames*100+'%'
+        bar.style.width='max(2px,'+(z-a+1)/clip.frames*100+'%)'
+        b.append(bar)
+      }
+      b.append(document.createElement('b'))
+      grid.append(b)
+    }
+  }
+}
 function displayFrame(index){
   if(!clip)return
   const r=clip.rows
@@ -276,15 +328,21 @@ function displayFrame(index){
   const f=r.landmarks.start+index
   $('scrub').value=f
   $('frame').textContent='帧 '+f
+  for(const b of $('checksGrid').querySelectorAll('button')){
+    const [source,field]=b.dataset.check.split('-')
+    const hit=clip.checks[source][field].intervals.some(([a,z])=>a<=f&&f<=z)
+    b.classList.toggle('hit',hit)
+    b.querySelector('b').style.left=(index/clip.frames*100)+'%'
+  }
   const stage=Object.keys(stages).filter(k=>r.landmarks[k]<=f).at(-1)
-  $('stage').textContent=stage==='pregrasp'&&f>r.landmarks.pregrasp?'闭合中':
+  $('stage').textContent=f===clip.open_frame?'张开参考':stage==='pregrasp'&&f>r.landmarks.pregrasp?'闭合中':
     stage==='release_start'&&f>r.landmarks.release_start?'释放中':stages[stage]
   const phase=['close','release'].find(k=>index>=r[k].offset && index<r[k].offset+r[k].progress.length)
   const actual=phase?r[phase].progress[index-r[phase].offset]:null
   $('actual').textContent=phase?(phase==='close'?'闭合 ':'释放 ')+(actual*100).toFixed(1)+'%':'区间外'
   $('fill').style.width=(actual??0)*100+'%'
   $('position').textContent='法兰 XYZ · '+r.xyz_mm[index].join(' / ')+' mm'
-  $('frameStatus').textContent=[r.limit[index]?'实测越界':'实测限位内',r.collision[index]?'模型网格相交':'本帧未检出网格相交'].join(' · ')
+  $('frameStatus').textContent=[r.limit[index]?'库内实测越界':'库内实测限位内',r.collision[index]?'库内网格相交':'库内网格未相交'].join(' · ')
   const cells=$('joints').querySelectorAll('td')
   r.q[index].forEach((q,i)=>cells[i].textContent=q.toFixed(3))
 }
@@ -319,9 +377,27 @@ function choose(arm,id){
   $('clipName').textContent=(arm==='left'?'左手':'右手')+' · '+label(clip)
   $('source').textContent='第 '+clip.dataset+' 组 / EP '+clip.episode+' / '+clip.frames+' 帧'
   $('wristLabel').textContent=arm==='left'?'左腕':'右腕'
+  const ref=choices.find(x=>Number.isInteger(x.open_frame))
+  $('openRef').hidden=!ref
+  if(ref){
+    $('openRef').title='切换到同侧 '+ref.id+' 第 '+ref.open_frame+' 帧'
+    $('openRef').onclick=()=>{
+      if(clip!==ref)choose(arm,ref.id)
+      clearRequest()
+      selectFrame(ref.open_frame)
+      $('request').textContent='张开参考 · '+ref.id+' · 未测量物体净空'
+    }
+  }
   $('scrub').min=clip.rows.landmarks.start
   $('scrub').max=clip.rows.landmarks.end
   const warnings=clip.review_reasons.map(k=>({state:'实测越界',action:'指令越界',collision:'网格相交',direction:'方向待核'})[k])
+  buildChecks()
+  if(clip.checks){
+    const c=clip.checks
+    if(c.device.state.frames||c.device.action.frames)warnings.push('设备快照越界')
+    if(c.retarget.state.frames&&!c.library.state.frames)warnings.push('重定向网格相交')
+    if(c.library.action.frames||c.retarget.action.frames)warnings.push('指令网格相交')
+  }
   $('reviewStatus').className=warnings.length?'warn':''
   $('reviewStatus').textContent=(warnings.length?'仅回看 · '+warnings.join('、'):'离线限位及网格检查通过')+' · 禁止下发'
   $('play').disabled=true
