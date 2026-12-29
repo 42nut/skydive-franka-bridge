@@ -52,6 +52,12 @@ class ActionExecutor:
         self.clips = {(s,''):synthetic() for s in SIDES}
         self.clips.update({(x['side'],x['id']):x['rows'] for x in items if eligible(x)})
         self.model = model
+        if hasattr(model,'valid'):
+            for (side, key), rows in list(self.clips.items()):
+                if not all(model.valid(side,q) for q in rows['q']):
+                    if not key:
+                        raise ValueError('Synthetic clip outside supplied model limits')
+                    del self.clips[side,key]
         self.arms = initial()
         self.locked = False
         self.seq = 0
@@ -89,6 +95,8 @@ class ActionExecutor:
         if self.queue:
             raise ValueError('No pipelining during playback')
         if key == 'reset':
+            if hasattr(self.model,'reset'):
+                self.model.reset()
             self.arms = initial()
             self.locked = False
             return self.reply('已重置，当前为合成手型')
@@ -101,6 +109,10 @@ class ActionExecutor:
             target = arm[field][axis]+step*sign
             if abs(target)>bound:
                 return self.reject('超出模拟范围')
+            proposed = deepcopy(arm)
+            proposed[field][axis] = target
+            if hasattr(self.model,'move') and not self.model.move(side,proposed):
+                return self.reject('FR3 逆解未收敛或超出关节范围，保留上个姿态')
             arm[field][axis] = target
             return self.reply(('左' if side=='left' else '右')+'臂模拟位置已更新')
         rows = self.clips.get((side, template))

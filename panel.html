@@ -76,6 +76,7 @@ td,th{border-bottom:1px solid #2c3846;padding:0 3px}th{color:#a6bacd;font-weight
 .boundary{margin-top:auto;color:#bfd0e1}#position{font-size:14px}
 @media(max-width:960px){#history{grid-template-columns:1fr}header{height:auto;padding:12px 0;flex-wrap:wrap}.card{padding:12px}table{font-size:13px}}
 #board svg{width:100%;height:100%;display:block}
+#zoom{position:absolute;right:112px;top:10px;z-index:2;padding:6px 10px;font-size:13px}
 article{grid-template-rows:auto auto 1fr auto auto auto auto;gap:6px}
 .pair{gap:5px}.pair button,article button,article select{padding:6px 2px}
 .hands{padding-top:6px}
@@ -132,13 +133,13 @@ article output{line-height:1.45}
 <main id="simulation">
 <section id="views" aria-label="相机只读预览">
   <figure>
-    <figcaption id="topLabel">双手运动学示意</figcaption>
+    <figcaption id="topLabel">运动学模拟</figcaption>
     <div class="hint" id="empty0">等待画面</div>
     <img id="cam0" alt="顶视相机">
-    <div id="board"><svg viewBox="0 0 760 440" aria-label="简化手指关节投影">
+    <div id="board"><svg viewBox="0 0 760 440" aria-label="双臂和手指关节投影">
       <g id="left" color="#61e8c6"></g><g id="right" color="#8ebeff"></g>
     </svg></div>
-    <button id="view">查看顶视</button>
+    <button id="zoom" hidden>放大双手</button><button id="view">查看顶视</button>
   </figure>
   <figure>
     <figcaption>左腕</figcaption>
@@ -201,17 +202,38 @@ function watch(){
   const id=pending
   if(id)watchdog=setTimeout(()=>{if(pending===id)disconnect()},2500)
 }
+let latest=null,zoom=false
+$('zoom').onclick=()=>{
+  zoom=!zoom
+  if(latest)for(const side of ['left','right'])drawHand(side,latest[side])
+}
 function drawHand(name,arm){
   if(!arm.points)return
   const x=name==='left'?190:570
-  const project=([a,b,c])=>[x+.9*a+.27*b,265-.72*b+.39*a-.6*c]
-  const origin=project(arm.xyz)
+  const full=!!arm.links&&!zoom
+  const project=([a,b,c])=>{
+    if(!arm.links)return [x+.9*a+.27*b,265-.72*b+.39*a-.6*c]
+    if(full)return [379-.47*b+.13*(a-250), 355-.4*c+.12*(a-250)+.025*b]
+    const [u,v,w]=arm.palm
+    return [x-1.6*(b-v)+.52*(a-u),132-1.25*(c-w)+.7*(a-u)]
+  }
+  const origin=project(arm.palm||arm.xyz)
+  $('zoom').hidden=!arm.links||$('board').hidden
+  $('zoom').textContent=zoom?'双臂全景':'放大双手'
   const line=(points,width,color)=>'<polyline fill="none" stroke="'+color+'" stroke-linejoin="round" stroke-linecap="round" stroke-width="'+width+'" points="'+points.map(p=>p.join(',')).join(' ')+'"/>'
-  let svg=line([origin,...arm.points.map(f=>project(f[0])),origin],13,'#284858')
+  const scale=full ? .44 : 1
+  let svg=''
+  if(full){
+    const links=arm.links.map(project)
+    svg=line(links,22,'#34495b')+line(links,13,'#9baebd')
+    for(const [a,b] of links)svg+='<circle cx="'+a+'" cy="'+b+'" r="9" stroke="currentColor" stroke-width="2" fill="#172736"/>'
+    svg+=line([links.at(-1),origin],8,'currentColor')
+  }
+  svg+=line([origin,...arm.points.map(f=>project(f[0])),origin],13*scale,'#436176')
   for(const finger of arm.points){
     const pts=finger.map(project)
-    svg+=line(pts,8,'currentColor')
-    for(const [a,b] of pts)svg+='<circle cx="'+a+'" cy="'+b+'" r="3" fill="#0c141e"/>'
+    svg+=line(pts,8*scale,'currentColor')
+    for(const [a,b] of pts)svg+='<circle cx="'+a+'" cy="'+b+'" r="'+(3*scale)+'" fill="#0c141e"/>'
   }
   const label=name==='left'?'左':'右'
   $(name).innerHTML=svg+'<text x="'+x+'" y="419" text-anchor="middle" fill="currentColor">'+label+' · '+(arm.template||'合成')+'</text>'
@@ -241,8 +263,9 @@ socket.onmessage=e=>{
   watch()
   $('net').textContent=locked?'模拟已停止':pending?'模拟执行中':'模拟在线'
   $('receipt').textContent=m.message
-  if(m.hardware_enabled===false&&m.model)$('mode').textContent='仅模拟 · '+m.model
+  if(m.hardware_enabled===false&&m.model)$('mode').textContent=m.model==='FR3Wuji'?'FR3 × Wuji 1 · 仅模拟':'仅模拟 · '+m.model
   if(active&&!locked&&m.id>0)choose(selectedSide,clip.id)
+  latest=m
   for(const [name,id,x] of [['left','L',25],['right','R',75]]){
     const {xyz,hand,rpy=[0,0,0],actual}=m[name]
     drawHand(name,m[name])
@@ -283,7 +306,8 @@ document.addEventListener('keydown',e=>{
 })
 $('view').onclick=()=>{
   $('board').hidden=!$('board').hidden
-  $('topLabel').textContent=$('board').hidden?'顶视':'双手运动学示意'
+  $('zoom').hidden=$('board').hidden||!latest?.left?.links
+  $('topLabel').textContent=$('board').hidden?'顶视':'运动学模拟'
   $('view').textContent=$('board').hidden?'查看模拟':'查看顶视'
 }
 function preview(index,path){

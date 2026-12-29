@@ -9,7 +9,7 @@ from aiohttp import web, WSMsgType
 
 from archive import attach_archive
 
-from executor import ActionExecutor, eligible
+from executor import ActionExecutor
 from sim_model import Skeleton, MujocoSkeleton
 
 Session = ActionExecutor
@@ -82,8 +82,10 @@ def create_app(frame=None, left_frame=None, right_frame=None, templates=None, mo
     app = web.Application(middlewares=[local])
     app.add_routes([web.get('/',index),web.get('/control',control),*(web.get(path,image) for path in frames)])
     items = attach_archive(app, templates)
-    for item in items:
-        item['sim_enabled'] = eligible(item)
+    if items:
+        accepted = Session(items, model()).clips
+        for item in items:
+            item['sim_enabled'] = (item['side'],item['id']) in accepted
     app[CONFIG] = (items, model)
     return app
 
@@ -95,9 +97,17 @@ if __name__ == '__main__':
     parser.add_argument('--right-frame',type=Path,help='right wrist JPEG')
     parser.add_argument('--templates', type=Path, default=os.environ.get('WUJI_TEMPLATES'),
                         help='Optional directory containing the offline recording manifest')
-    parser.add_argument('--model',choices=('skeleton','mujoco'),default='skeleton')
+    parser.add_argument('--model',choices=('skeleton','mujoco','fr3-wuji'),default='fr3-wuji')
+    parser.add_argument('--rig-dir',type=Path,help='FR3/Wuji URDF directory including rig.json')
     args = parser.parse_args()
-    model = MujocoSkeleton if args.model=='mujoco' else Skeleton
-    model()  # fail early when the optional simulator is missing
+    if args.model == 'fr3-wuji':
+        from functools import partial
+        from fr3_wuji import FR3Wuji, ROOT
+        model = partial(FR3Wuji, args.rig_dir or ROOT)
+    else:
+        if args.rig_dir:
+            parser.error('--rig-dir requires --model fr3-wuji')
+        model = MujocoSkeleton if args.model=='mujoco' else Skeleton
+    Session(model=model())  # validate the rig and synthetic poses before listening
     web.run_app(create_app(args.frame, args.left_frame, args.right_frame, args.templates, model),
                 host='127.0.0.1',port=28960)

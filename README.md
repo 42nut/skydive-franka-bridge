@@ -1,10 +1,10 @@
 # Skydive × Franka · 双臂运动学模拟
 
-主入口是 `panel.py`。通过浏览器按钮和快捷键控制双手示意模型，支持 XYZ、RPY、预抓、分步闭合和释放。默认使用合成手型，无需现场数据。**本分支不连接电机。**
+主入口是 `panel.py`。通过浏览器按钮和快捷键控制双手示意模型，支持 XYZ、RPY、预抓、分步闭合和释放。默认使用 [FR3 与 Wuji 一代的 URDF 关节链](models/README.md) 和合成手型，支持双臂全景与手部放大。安装位姿为示例，未包含接触动力学。**本分支不连接电机。**
 
 ```bash
 python3 -m pip install -r requirements-panel.txt
-python3 panel.py
+python3 panel.py --model fr3-wuji
 ```
 
 打开 [双臂操作台](http://127.0.0.1:28960/)，选右臂，点击「预抓」和「闭合 +10%」。连续十次完成闭合后可逐步释放。按 Esc 冻结双臂，重置后继续。详见[执行器说明](docs/sim-executor.md)和[独立实录回看](docs/hand-review.md)。
