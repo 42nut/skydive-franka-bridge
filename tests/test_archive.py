@@ -1,12 +1,13 @@
 """Integration checks against the local recording export, with no hardware."""
 import json
 import os
+import tempfile
 from pathlib import Path
 import unittest
 
 from aiohttp.test_utils import AioHTTPTestCase
 from panel import create_app
-from archive import review_intervals
+from archive import load_transitions, transition_details, review_intervals
 
 
 class Archive(AioHTTPTestCase):
@@ -63,6 +64,35 @@ class Archive(AioHTTPTestCase):
         hit["intervals"][0][0] -= 1
         with self.assertRaises(ValueError):
             review_intervals(report, "right", "right_01", preview, rows)
+
+    @unittest.skipUnless(os.environ.get("WUJI_TEMPLATES"), "Requires a recording export")
+    async def test_static_reference(self):
+        root = Path(os.environ["WUJI_TEMPLATES"])
+        reports = load_transitions(root)
+        if not reports:
+            self.skipTest("No static comparison")
+        data = await (await self.client.get("/archive", headers=self.headers)).json()
+        for item in data:
+            summary = item["transition"]
+            self.assertEqual(summary["snapshot"], "2026-12-29 16:24")
+            self.assertEqual(len(summary["close"]), 10)
+            self.assertEqual(len(summary["release"]), 10)
+            self.assertEqual("spacing" in summary, item["side"] == "right")
+            if item["id"] == "l02_ep22":
+                self.assertAlmostEqual(summary["first"]["rad"], 1.139, places=3)
+            if item["id"] == "r03_ep06":
+                self.assertAlmostEqual(summary["first"]["rad"], .336, places=3)
+        preview = (root/"right/right_01/preview.json").read_bytes()
+        joints = json.loads((root/"manifest.json").read_text())["joints"]
+        reports[0]["right"]["right_01"]["close"][0]["frames"].reverse()
+        with self.assertRaises(ValueError):
+            transition_details(reports, "right", "right_01", preview, json.loads(preview), joints)
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertIsNone(load_transitions(Path(tmp)))
+            (Path(tmp)/"transitions.json").write_bytes((root/"transitions.json").read_bytes())
+            (Path(tmp)/"spacing.json").write_bytes((root/"spacing.json").read_bytes()+b" ")
+            with self.assertRaises(ValueError):
+                load_transitions(Path(tmp))
 
     async def test_selection_is_not_a_command(self):
         headers = {**self.headers, "Origin": "http://127.0.0.1:28960"}

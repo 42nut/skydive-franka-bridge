@@ -71,6 +71,8 @@ footer{min-height:56px;justify-content:space-between}
 #reviewStatus{color:#61e8c6}#reviewStatus.warn{color:#ffcb86;background:#352a21}
 table{width:100%;font:14px/2.4 monospace;text-align:right;border-collapse:collapse}
 td,th{border-bottom:1px solid #2c3846;padding:0 3px}th{color:#a6bacd;font-weight:400}th:first-child{text-align:left}
+#transition{display:grid;gap:6px;border-top:1px solid #31404f;padding-top:10px;font-size:13px;color:#bdd2df}
+#transition strong{font-weight:500;color:#ffcb86}
 .boundary{margin-top:auto;color:#bfd0e1}#position{font-size:14px}
 @media(max-width:960px){#history{grid-template-columns:1fr}header{height:auto;padding:12px 0;flex-wrap:wrap}.card{padding:12px}table{font-size:13px}}
 </style>
@@ -109,6 +111,12 @@ td,th{border-bottom:1px solid #2c3846;padding:0 3px}th{color:#a6bacd;font-weight
     <table><thead><tr><th>手指</th><th>J1</th><th>J2</th><th>J3</th><th>J4</th></tr></thead><tbody id="joints"></tbody></table>
     <div id="position"></div>
     <small id="frameStatus"></small>
+    <section id="transition" hidden>
+      <strong id="staticTime"></strong>
+      <span id="startGap"></span>
+      <span id="tipSpacing"></span>
+      <span id="recordRate"></span>
+    </section>
     <div class="boundary">设备反馈　未连接<br>任务结果　未判定<br>进度只表示原始轨迹位置，不代表抓力。</div>
   </div>
 </section>
@@ -346,12 +354,30 @@ function displayFrame(index){
   const cells=$('joints').querySelectorAll('td')
   r.q[index].forEach((q,i)=>cells[i].textContent=q.toFixed(3))
 }
+function jointLabel(name){
+  const [,finger,joint]=name.match(/^finger([1-5])_joint([1-4])$/)
+  return ['拇指','食指','中指','无名指','小指'][finger-1]+' J'+joint
+}
+function showTransition(data){
+  $('transition').hidden=!data
+  if(!data)return
+  $('staticTime').textContent='静态对照 · '+data.snapshot
+  $('startGap').textContent='距实录首帧最大差 · '+jointLabel(data.first.joint)+' '+data.first.rad.toFixed(3)+' rad'
+  $('tipSpacing').textContent=data.spacing?
+    '中指与无名指中心距 · 相机 '+data.spacing[0].toFixed(1)+' / 库内 '+data.spacing[1].toFixed(1)+' mm':
+    '中指与无名指中心距 · 当次板角点不足'
+  $('recordRate').textContent='实录手指峰值角速度 · '+data.peak.toFixed(2)+' rad/s'
+}
 function query(phase,percent){
   if(!clip||locked||!ready||pending)return
   lastRequest={phase,percent}
   $('phase').value=phase
   $('percent').value=String(percent)
   $('request').textContent='请求 '+(phase==='close'?'闭合':'释放')+' '+percent+'% · 显示距离最近的实录帧'
+  if(clip.transition&&percent>0&&percent%10===0){
+    const span=clip.transition[phase][percent/10-1]
+    $('request').textContent+=' · '+(percent-10)+'–'+percent+'% 用时 '+Math.round(span.elapsed_ms)+' ms · 最大角差 '+jointLabel(span.joint)+' '+span.rad.toFixed(3)+' rad'
+  }
   selectFrame(clip.rows.landmarks.start+clip.rows[phase].index[percent])
 }
 function nextStep(phase){
@@ -392,6 +418,7 @@ function choose(arm,id){
   $('scrub').max=clip.rows.landmarks.end
   const warnings=clip.review_reasons.map(k=>({state:'实测越界',action:'指令越界',collision:'网格相交',direction:'方向待核'})[k])
   buildChecks()
+  showTransition(clip.transition)
   if(clip.checks){
     const c=clip.checks
     if(c.device.state.frames||c.device.action.frames)warnings.push('设备快照越界')

@@ -1,4 +1,5 @@
 """Read-only browser adapter for a local, prevalidated recording export."""
+from datetime import datetime
 import hashlib
 import json
 import math
@@ -34,6 +35,60 @@ def review_intervals(report, side, key, preview, rows):
     return checks
 
 
+def load_transitions(root):
+    path = root / "transitions.json"
+    if not path.exists():
+        return None
+    report = json.loads(path.read_bytes())
+    raw = (root / "spacing.json").read_bytes()
+    if report["hardware_enabled"] is not False or hashlib.sha256(raw).hexdigest() != report["spacing_sha256"]:
+        raise ValueError("Unexpected static reference")
+    static = json.loads(raw)
+    if static["hardware_enabled"] is not False or static["pairs"][1] != "middle_ring":
+        raise ValueError("Unexpected spacing reference")
+    return report["clips"], static["records"]
+
+
+def transition_details(reports, side, key, preview, rows, joints):
+    records, observations = reports
+    data = records[side][key]
+    ref, = [r for r in observations if r["side"] == side and r["tag"] == data["snapshot"]]
+    start = rows["landmarks"]["start"]
+    if (data["preview_sha256"] != hashlib.sha256(preview).hexdigest()
+            or data["first_frame"] != start or ref["feedback_ns"] != data["feedback_ns"]):
+        raise ValueError("Transition report does not match archive")
+
+    def gap(a, b, record):
+        if len(a) != len(joints) or len(b) != len(joints):
+            raise ValueError("Unexpected joint order")
+        values = [abs(x-y) for x, y in zip(a, b)]
+        value = record["rad"]
+        # Browser angles are rounded to five decimals, reports use full precision.
+        if (not math.isfinite(value) or value < 0 or abs(max(values)-value) > .000011
+                or abs(values[joints.index(record["joint"])]-value) > .000011):
+            raise ValueError("Joint difference mismatch")
+        return dict(joint=record["joint"], rad=value)
+
+    result = dict(snapshot=datetime.strptime(ref["tag"], "%Y%m%d-%H%M%S").strftime("%Y-%m-%d %H:%M"),
+                  first=gap(ref["hand_state"], rows["q"][0], data["to_first"]),
+                  peak=data["hand"]["peak_rad_s"])
+    if not math.isfinite(result["peak"]) or result["peak"] < 0:
+        raise ValueError("Invalid recorded rate")
+    if ref["status"] == "paired" and min(ref["corners"]) >= 12:
+        result["spacing"] = [ref[k][1] for k in ("camera_mm", "library_mm")]
+        if not all(math.isfinite(v) and v > 0 for v in result["spacing"]):
+            raise ValueError("Invalid fingertip distance")
+    for phase in ("close", "release"):
+        idx = rows[phase]["index"][::10]
+        result[phase] = []
+        for a, b, span in zip(idx[:-1], idx[1:], data[phase], strict=True):
+            dt = span["elapsed_ms"]
+            if span["frames"] != [start+a, start+b] or not math.isfinite(dt) or dt < 0:
+                raise ValueError("Incorrect progress interval")
+            result[phase].append(dict(elapsed_ms=dt, **gap(rows["q"][a], rows["q"][b], span)))
+    return result
+
+
 def load_archive(root):
     root = Path(root).resolve()
     manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
@@ -42,6 +97,7 @@ def load_archive(root):
         raise ValueError("Unsupported pose archive")
     path = root / "review.json"
     report = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
+    transitions = load_transitions(root)
     items, movies = [], {}
     for entry in manifest["templates"]:
         side, key, n = entry["side"], entry["id"], entry["frames"]
@@ -74,7 +130,8 @@ def load_archive(root):
                 raise ValueError("Inconsistent progress mapping")
         movies[side, key] = movie
         checks = review_intervals(report, side, key, preview, rows) if report is not None else None
-        items.append(dict(entry, rows=rows, checks=checks, hardware_enabled=False))
+        summary = transition_details(transitions, side, key, preview, rows, names) if transitions else None
+        items.append(dict(entry, rows=rows, checks=checks, transition=summary, hardware_enabled=False))
     for item in items:
         ref = manifest.get("poses", {}).get(item["side"], {}).get("open")
         if ref and ref["template"] == item["id"]:
