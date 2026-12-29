@@ -29,7 +29,9 @@ class Bridge(AioHTTPTestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.frame = Path(self.tmp.name)/'latest.jpg'
-        return create_app(self.frame)
+        self.left = Path(self.tmp.name)/'left.jpg'
+        self.right = Path(self.tmp.name)/'right.jpg'
+        return create_app(self.frame, self.left, self.right)
 
     async def test_control_and_frame(self):
         headers = {'Host':'localhost:28960'}
@@ -42,3 +44,15 @@ class Bridge(AioHTTPTestCase):
         self.frame.write_bytes(b'\xff\xd8test\xff\xd9')
         res = await self.client.get('/frame',headers=headers)
         self.assertEqual(await res.read(),self.frame.read_bytes())
+
+    async def test_wrist_routes(self):
+        headers = {'Host':'localhost:28960'}
+        for side in ('left', 'right'):
+            getattr(self, side).write_bytes(b'\xff\xd8' + side.encode() + b'\xff\xd9')
+        for side in ('left', 'right'):
+            res = await self.client.get('/frame/'+side, headers=headers)
+            self.assertEqual(await res.read(), getattr(self, side).read_bytes())
+        self.left.unlink()
+        for side, status in [('left',503), ('right',200), ('other',404)]:
+            res = await self.client.get('/frame/'+side, headers=headers)
+            self.assertEqual(res.status, status)

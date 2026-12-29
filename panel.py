@@ -79,7 +79,8 @@ async def control(request):
     return ws
 
 
-def create_app(frame=None):
+def create_app(frame=None, left_frame=None, right_frame=None):
+    frames = {'/frame': frame, '/frame/left': left_frame, '/frame/right': right_frame}
     page = Path(__file__).with_name('panel.html').read_bytes()
     headers = {'Cache-Control':'no-store','X-Frame-Options':'DENY',
                'X-Content-Type-Options':'nosniff'}
@@ -88,6 +89,7 @@ def create_app(frame=None):
         return web.Response(body=page,content_type='text/html',headers=headers)
 
     async def image(request):
+        frame = frames.get(request.path)
         if frame is None:
             raise web.HTTPNotFound()
         try:
@@ -102,11 +104,15 @@ def create_app(frame=None):
         return web.Response(body=raw,content_type='image/jpeg',headers=headers)
 
     app = web.Application(middlewares=[local])
-    app.add_routes([web.get('/',index),web.get('/control',control),web.get('/frame',image)])
+    app.add_routes([web.get('/',index),web.get('/control',control),*(web.get(path,image) for path in frames)])
     return app
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--frame',type=Path,help='latest JPEG atomically replaced by camera process')
-    web.run_app(create_app(parser.parse_args().frame),host='127.0.0.1',port=28960)
+    parser.add_argument('--left-frame',type=Path,help='left wrist JPEG')
+    parser.add_argument('--right-frame',type=Path,help='right wrist JPEG')
+    args = parser.parse_args()
+    web.run_app(create_app(args.frame, args.left_frame, args.right_frame),
+                host='127.0.0.1',port=28960)

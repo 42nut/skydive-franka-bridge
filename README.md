@@ -4,6 +4,8 @@ Mac 上的 Skydive 通过屏幕观察、点击和快捷键操作浏览器。所�
 
 **当前仅验证交互和通信。** 左右臂独立记录 XYZ 偏移，手型是意图标签。页面没有连接电机，没有运动学、接触或抓取验证。相机可显示真实画面，但不会随模拟操作移动。
 
+左侧上方为顶视画面，下方为左腕、右腕。点「模拟位置」可暂时将顶视切换为 XY 示意。右侧左右臂并排，共用步长。点击某列动作会直接操作该侧并切换键盘焦点，1 / 2 只切换控制侧。两侧抓取模板仅供预选，尚未加载遥操轨迹。
+
 ## Linux 启动
 
 使用 Python 3.10+，在仓库根目录运行以下命令。
@@ -16,6 +18,12 @@ python panel.py
 ```
 
 可用 `python panel.py --frame /tmp/top.jpg` 读取本机相机进程持续原子替换的 JPEG 文件。浏览器每 100 ms 尝试读取一帧。文件超过 1 秒或 4 MB 就拒绝显示。只在允许共享画面的环境下开启相机。
+
+三路同时显示时，指定三个独立的 JPEG 路径。未配置或失效的画面会单独提示。
+
+```sh
+python panel.py --frame /tmp/top.jpg --left-frame /tmp/left.jpg --right-frame /tmp/right.jpg
+```
 
 如果没有现成的相机进程，可在同一虚拟环境的另一个终端安装 `python -m pip install opencv-python-headless`，再运行 `python camera.py --index 0 /tmp/top.jpg`。选择空闲的 USB 相机和全新的输出文件名，停止后最后一帧仍保留在本地。若相机已被其他进程占用，直接从该进程导出 JPEG。
 

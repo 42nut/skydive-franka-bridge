@@ -1,37 +1,111 @@
 <!doctype html>
-<html lang="zh-CN"><meta charset="utf-8">
+<html lang="zh-CN">
+<meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Franka × Wuji 双臂台</title>
+<title>Franka × Wuji · 双臂台</title>
 <style>
-*{box-sizing:border-box}body{margin:auto;max-width:1280px;background:#0c141e;color:#edf5ff;font:16px system-ui;padding:2vw}
-header,nav,footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:14px 0}
-h1{font-size:22px;margin:0 auto 0 0}strong{color:#ffd087}main{display:grid;grid-template-columns:3fr 2fr;gap:16px}
-section{background:#152332;padding:18px;border-radius:16px;min-width:0}
-button{font:inherit;cursor:pointer;background:#24394c;color:inherit;border:1px solid #40556c;padding:11px;border-radius:9px}
-button:hover,button[aria-pressed=true]{color:#03221f;background:#60e0c4}button:disabled{opacity:.45;cursor:default}
-#board{width:100%;aspect-ratio:4/3;position:relative;background:repeating-linear-gradient(#ffffff12 0 1px,transparent 1px 10%),repeating-linear-gradient(90deg,#ffffff12 0 1px,transparent 1px 10%),#0c141e}
+*{box-sizing:border-box}
+body{margin:auto;max-width:1800px;padding:0 2vw 16px;background:#0c1117;color:#eef4fa;font:15px system-ui}
+header,footer,nav,.line{display:flex;align-items:center;gap:10px}
+header{height:68px} header strong{font-size:20px;letter-spacing:.3px;margin-right:auto}
+#net,small,output,kbd{color:#acbdca;font:13px system-ui}
+#mode{color:#ffc779}
+button,select{font:inherit;color:inherit;background:#202c39;border:1px solid #334252;border-radius:8px;padding:10px;cursor:pointer}
+button:hover,select:hover{background:#314354}
+button:focus-visible,select:focus-visible{outline:3px solid white}
+button:disabled{opacity:.45;cursor:default}
+#stop{background:#a63241;border-color:#ca4757;font-weight:600}
+main{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(438px,1fr);gap:16px;min-height:560px;height:calc(100dvh - 140px)}
+#views,aside,.arms,article,.pair{display:grid;gap:10px;min-width:0}
+#views{grid-template: minmax(0,2fr) minmax(0,1fr) / repeat(2,minmax(0,1fr))}
+figure{margin:0;position:relative;background:#080c11;border:1px solid #2a3642;overflow:hidden;border-radius:12px}
+figure:first-child{grid-column:1/-1}
+figcaption,#view{position:absolute;z-index:2;top:10px;background:#101925df;border-radius:6px;padding:6px 10px;font-size:13px}
+figcaption{left:10px}#view{right:10px}
+img,#board,.hint{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+img{visibility:hidden}
+.hint{display:grid;place-content:center;color:#8094a9;font-size:14px;text-align:center}
+.hint:before{content:"";margin:0 auto 12px;width:30px;height:22px;border:1px dashed #536579;border-radius:5px}
+[hidden]{display:none!important}
+#board{background:linear-gradient(#223342 1px,transparent 1px),linear-gradient(90deg,#223342 1px,transparent 1px),#101a24;background-size:5% 10%}
 #board span{position:absolute;transform:translate(-50%,-50%);border:2px solid;padding:9px;border-radius:50%;background:#152332}
-#left{color:#61e8c6}#right{color:#8ebeff}
-img{width:100%;height:100%;object-fit:contain}article{display:grid;gap:8px;grid-template-columns:repeat(2,1fr)}
-output{display:block;padding:10px 0;font:15px monospace}#stop{background:#962f43;margin-left:auto;color:white}small{color:#b0c7da}
-@media(max-width:800px){main{grid-template-columns:1fr}}
+#left,[data-arm=left]{--accent:#61e8c6}
+#right,[data-arm=right]{--accent:#8ebeff}
+#board span{color:var(--accent)}
+aside{grid-template-rows:auto 1fr auto;background:#131c26;border:1px solid #293748;padding:14px;border-radius:12px}
+nav{justify-content:space-between}nav button{flex:1;padding:8px}
+[aria-pressed=true]{background:var(--accent,#d3e6f4);color:#102232;border-color:transparent;font-weight:650}
+.arms,.pair{grid-template-columns:repeat(2,minmax(0,1fr))}
+article{grid-template-rows:auto auto 3fr auto 2fr;gap:12px}
+[data-side]{font-size:17px}
+output{white-space:pre-line;line-height:1.7;font-variant-numeric:tabular-nums}
+select{width:100%;min-width:0;padding:8px 4px;font-size:14px}
+.pair{gap:7px}.pair button{padding:clamp(8px,1.3vh,16px) 1px;font-size:14px}
+.hands{border-top:1px solid #31404f;padding-top:10px}
+footer{min-height:56px;justify-content:space-between}
+#receipt{margin-right:auto}
+@media(max-width:920px){main{grid-template-columns:1fr;height:auto}#views{height:70vh}header,footer{height:auto;flex-wrap:wrap;padding:10px 0}article{gap:8px}aside{padding:8px}.pair button{font-size:13px}}
 </style>
-<header><h1>Franka × Wuji　双臂台</h1><strong>仅模拟 · 硬件未连接</strong><b id="net">连接中</b></header>
-<main><section><nav><b>俯视</b><button id="view">查看相机</button><small id="label">XY 偏移示意 · 毫米</small></nav>
-<div id="board"><span id="left">左</span><span id="right">右</span><img hidden alt="现场只读画面"></div>
-<output id="L"></output><output id="R"></output></section>
-<section><nav><button data-side="left">1 左臂</button><button data-side="right">2 右臂</button><button id="stop">停止 Esc</button></nav>
-<nav>步长 <button data-step="1">1 mm</button><button data-step="5">5 mm</button><button data-step="10">10 mm</button></nav>
-<h3>单步位移</h3><article id="moves"></article><h3>手型</h3><article id="hands"></article>
-<footer><button id="reset">重置模拟</button><small>每次按键一步 · 长按无连发</small></footer>
-<p role="status" id="receipt">等待服务端状态</p></section></main>
-<footer><small>左右坐标为各自初始位置的相对偏移。相机只读，手型只记录意图。停止仅锁定模拟器。</small></footer>
+<header><strong>Franka × Wuji</strong><span id="mode">仅模拟 · 未连接电机</span><span id="net">连接中</span><button id="stop">停止双臂　Esc</button></header>
+<main>
+<section id="views" aria-label="相机只读预览">
+  <figure>
+    <figcaption id="topLabel">顶视</figcaption>
+    <div class="hint" id="empty0">等待画面</div>
+    <img id="cam0" alt="顶视相机">
+    <div id="board" hidden><span id="left">左</span><span id="right">右</span></div>
+    <button id="view">模拟位置</button>
+  </figure>
+  <figure>
+    <figcaption>左腕</figcaption>
+    <div class="hint" id="empty1">等待画面</div>
+    <img id="cam1" alt="左腕相机">
+  </figure>
+  <figure>
+    <figcaption>右腕</figcaption>
+    <div class="hint" id="empty2">等待画面</div>
+    <img id="cam2" alt="右腕相机">
+  </figure>
+</section>
+<aside>
+  <nav>步长 <button data-step="1">1 mm</button><button data-step="5">5 mm</button><button data-step="10">10 mm</button></nav>
+  <div class="arms">
+    <article data-arm="left" aria-label="左臂">
+      <button data-side="left">左臂　1</button>
+      <output id="L">XYZ — mm<br>等待状态</output>
+      <div class="pair" id="leftmoves"></div>
+      <select id="leftpreset" aria-label="左臂抓取模板，仅预选">
+        <option value="">抓取模板 · 仅预选</option>
+        <option>细高瓶 · 斜上方</option>
+        <option>细高瓶 · 正上方</option>
+        <option>矿泉水 · 侧上方</option>
+      </select>
+      <div class="pair hands" id="lefthands"></div>
+    </article>
+    <article data-arm="right" aria-label="右臂">
+      <button data-side="right">右臂　2</button>
+      <output id="R">XYZ — mm<br>等待状态</output>
+      <div class="pair" id="rightmoves"></div>
+      <select id="rightpreset" aria-label="右臂抓取模板，仅预选">
+        <option value="">抓取模板 · 仅预选</option>
+        <option>细高瓶 · 斜上方</option>
+        <option>细高瓶 · 正上方</option>
+        <option>矿泉水 · 侧上方</option>
+      </select>
+      <div class="pair hands" id="righthands"></div>
+    </article>
+  </div>
+  <small id="tip">模板仅预选，不执行轨迹</small>
+</aside>
+</main>
+<footer><span role="status" id="receipt">等待模拟状态</span><small>相机只读 · XYZ 为模拟偏移</small><button id="reset">重置模拟</button></footer>
 <script>
 const $=id=>document.getElementById(id)
 const keys={w:'Y+ 前',s:'Y− 后',a:'X− 左',d:'X+ 右',q:'Z+ 上',e:'Z− 下',o:'张开',p:'预抓',g:'握持',r:'释放'}
 let side='left',step=5,seq=0,pending=0,locked=true,ready=false
 const socket=new WebSocket('ws://'+location.host+'/control')
 function paint(){
+  $('tip').textContent='键盘控制'+(side==='left'?'左':'右')+'臂 · 模板仅预选，不执行轨迹'
   document.querySelectorAll('[data-side]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.side===side))
   document.querySelectorAll('[data-step]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.step===step))
   document.querySelectorAll('[data-key]').forEach(b=>b.disabled=!ready||locked||!!pending)
@@ -64,46 +138,63 @@ socket.onmessage=e=>{
     const {xyz,hand}=m[name]
     $(name).style.left=(x+xyz[0]/5)+'%'
     $(name).style.top=(50-xyz[1]/3)+'%'
-    $(id).textContent=$(name).textContent+' · XYZ [ '+xyz.join(' / ')+' ] mm · '+hand
+    $(id).textContent='XYZ  '+xyz.join(' / ')+' mm\n'+hand
   }
   paint()
 }
-for(const [key,label] of Object.entries(keys)){
+for(const arm of ['left','right']) for(const [key,label] of Object.entries(keys)){
   const b=document.createElement('button')
   b.dataset.key=key;b.textContent=key.toUpperCase()+'  '+label
-  b.onclick=()=>send(key)
-  $('opgr'.includes(key)?'hands':'moves').append(b)
+  b.setAttribute('aria-label',(arm==='left'?'左臂 ':'右臂 ')+label)
+  b.onclick=()=>{side=arm;send(key)}
+  $(arm+('opgr'.includes(key)?'hands':'moves')).append(b)
 }
 document.querySelectorAll('[data-side]').forEach(b=>b.onclick=()=>{side=b.dataset.side;paint()})
 document.querySelectorAll('[data-step]').forEach(b=>b.onclick=()=>{step=+b.dataset.step;paint()})
 $('stop').onclick=()=>send('stop')
-$('reset').onclick=()=>send('reset')
+$('reset').onclick=()=>{for(const arm of ['left','right'])$(arm+'preset').value='';send('reset')}
 document.addEventListener('keydown',e=>{
   if(e.altKey||e.ctrlKey||e.metaKey||e.isComposing)return
   const k=e.key.toLowerCase()
+  if(e.target?.tagName==='SELECT'&&k!=='escape')return
   if(e.repeat){if([' ','Enter'].includes(e.key))e.preventDefault();return}
   if(k==='escape')send('stop')
   else if(k==='1'||k==='2'){side=k==='1'?'left':'right';paint()}
   else if(Object.hasOwn(keys,k))send(k)
 })
-const img=document.querySelector('img')
 $('view').onclick=()=>{
-  img.hidden=!img.hidden
-  $('left').hidden=$('right').hidden=!img.hidden
-  $('view').textContent=img.hidden?'查看相机':'返回示意'
-  $('label').textContent=img.hidden?'XY 偏移示意 · 毫米':'只读 · 等待新帧'
-  if(img.hidden){img.removeAttribute('src');loading=false}
-  else img.style.visibility='hidden'
+  $('board').hidden=!$('board').hidden
+  $('topLabel').textContent=$('board').hidden?'顶视':'模拟 XY 偏移'
+  $('view').textContent=$('board').hidden?'模拟位置':'返回顶视'
 }
-let loading=false,lastFrame=0
-setInterval(()=>{
-  if(img.hidden)return
-  if(Date.now()-lastFrame>1200){img.style.visibility='hidden';$('label').textContent='等待新帧'}
-  if(loading)return
-  loading=true
-  img.onload=()=>{loading=false;lastFrame=Date.now();img.style.visibility='visible';$('label').textContent='只读 · '+new Date().toLocaleTimeString()}
-  img.onerror=()=>{loading=false;img.style.visibility='hidden';$('label').textContent='相机未接入或帧已过期'}
-  img.src='/frame?t='+Date.now()
-},100)
+function preview(index,path){
+  const img=$('cam'+index),hint=$('empty'+index)
+  let busy=false,last=0,retryAt=0
+  function unavailable(message){
+    img.style.visibility='hidden'
+    hint.textContent=message
+    hint.hidden=false
+  }
+  img.onload=()=>{
+    busy=false
+    last=Date.now()
+    img.style.visibility='visible'
+    hint.hidden=true
+  }
+  img.onerror=()=>{
+    busy=false
+    last=0
+    retryAt=Date.now()+1500
+    unavailable('未接入或画面过期')
+  }
+  setInterval(()=>{
+    if(last && Date.now()-last>1200)unavailable('画面过期')
+    if(busy||document.hidden||Date.now()<retryAt)return
+    busy=true
+    img.src=path+'?t='+Date.now()
+  },100)
+}
+['/frame','/frame/left','/frame/right'].forEach((path,i)=>preview(i,path))
 paint()
-</script></html>
+</script>
+</html>
